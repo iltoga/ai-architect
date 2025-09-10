@@ -1,0 +1,309 @@
+import React, { useState, useCallback } from 'react';
+import { GeneratedImage, AppStep } from './types';
+import { VIEW_ANGLES } from './constants';
+import { generateFloorPlan, updateFloorPlan, generate3DPhoto } from './services/geminiService';
+import FileUpload from './components/FileUpload';
+import ImageGrid from './components/ImageGrid';
+import Spinner from './components/Spinner';
+
+const App: React.FC = () => {
+  const [sketchFile, setSketchFile] = useState<File | null>(null);
+  const [sketchPreview, setSketchPreview] = useState<string | null>(null);
+  const [additionalPrompt, setAdditionalPrompt] = useState<string>('');
+  
+  const [floorPlanImage, setFloorPlanImage] = useState<GeneratedImage | null>(null);
+  const [floorPlanFile, setFloorPlanFile] = useState<File | null>(null);
+  const [floorPlanAmendment, setFloorPlanAmendment] = useState<string>('');
+
+  const [generatedImages, setGeneratedImages] = useState<GeneratedImage[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
+  const [error, setError] = useState<string | null>(null);
+  const [step, setStep] = useState<AppStep>('upload');
+
+  const fileToBase64 = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = () => resolve((reader.result as string).split(',')[1]);
+      reader.onerror = (error) => reject(error);
+    });
+  };
+
+  const base64UrlToFile = (dataUrl: string, filename: string): File => {
+    const arr = dataUrl.split(',');
+    if (arr.length < 2) throw new Error('Invalid Data URL');
+    const mimeMatch = arr[0].match(/:(.*?);/);
+    if (!mimeMatch) throw new Error('Could not determine mime type from Data URL');
+    const mime = mimeMatch[1];
+    const bstr = atob(arr[1]);
+    let n = bstr.length;
+    const u8arr = new Uint8Array(n);
+    while (n--) {
+      u8arr[n] = bstr.charCodeAt(n);
+    }
+    return new File([u8arr], filename, { type: mime });
+  };
+
+  const handleReset = () => {
+    setSketchFile(null);
+    setSketchPreview(null);
+    setFloorPlanImage(null);
+    setFloorPlanFile(null);
+    setFloorPlanAmendment('');
+    setGeneratedImages([]);
+    setError(null);
+    setIsLoading(false);
+    setStep('upload');
+  }
+
+  const handleFileSelect = (file: File | null) => {
+    if (file) {
+      handleReset();
+      setSketchFile(file);
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setSketchPreview(reader.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+  
+  const handleGenerateFloorPlans = useCallback(async () => {
+    if (!sketchFile) {
+      setError("Please upload a sketch first.");
+      return;
+    }
+
+    setIsLoading(true);
+    setError(null);
+    setStep('generating_plans');
+
+    try {
+      const base64Data = await fileToBase64(sketchFile);
+      const resultUrl = await generateFloorPlan(base64Data, sketchFile.type, additionalPrompt);
+      
+      setFloorPlanImage({ angle: 'Floor Plan', url: resultUrl });
+      setFloorPlanFile(base64UrlToFile(resultUrl, 'floorplan.png'));
+      setStep('review_plans');
+
+    } catch (err) {
+      console.error(err);
+      setError(err instanceof Error ? err.message : "An unknown error occurred while generating the floor plan.");
+      setStep('upload');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [sketchFile, additionalPrompt]);
+  
+  const handleUpdateFloorPlan = useCallback(async () => {
+    if (!sketchFile || !floorPlanFile || !floorPlanAmendment.trim()) {
+      setError("Cannot update without a sketch, a floor plan, and amendment instructions.");
+      return;
+    }
+    setIsLoading(true);
+    setError(null);
+    setStep('generating_plans');
+
+    try {
+      const sketchBase64 = await fileToBase64(sketchFile);
+      const floorPlanBase64 = await fileToBase64(floorPlanFile);
+
+      const resultUrl = await updateFloorPlan(sketchBase64, sketchFile.type, floorPlanBase64, floorPlanFile.type, floorPlanAmendment);
+      
+      setFloorPlanImage({ angle: 'Floor Plan (Updated)', url: resultUrl });
+      setFloorPlanFile(base64UrlToFile(resultUrl, 'floorplan_updated.png'));
+      setFloorPlanAmendment(''); // Clear the amendment box
+      setStep('review_plans');
+
+    } catch (err) {
+      console.error(err);
+      setError(err instanceof Error ? err.message : "An unknown error occurred while updating the floor plan.");
+      setStep('review_plans'); // Go back to review on error
+    } finally {
+      setIsLoading(false);
+    }
+  }, [sketchFile, floorPlanFile, floorPlanAmendment]);
+
+
+  const handleGenerate3DPhotos = useCallback(async () => {
+    if (!sketchFile || !floorPlanFile) {
+      setError("Missing sketch or floor plan data.");
+      return;
+    }
+
+    setIsLoading(true);
+    setError(null);
+    setStep('generating_photos');
+
+    try {
+      const sketchBase64 = await fileToBase64(sketchFile);
+      const floorPlanBase64 = await fileToBase64(floorPlanFile);
+
+      const imagePromises = VIEW_ANGLES.map(angle => 
+        generate3DPhoto(sketchBase64, sketchFile.type, floorPlanBase64, floorPlanFile.type, angle, additionalPrompt)
+      );
+      
+      const results = await Promise.all(imagePromises);
+      
+      const newGeneratedImages = results.map((url, index) => ({
+        angle: VIEW_ANGLES[index],
+        url,
+      }));
+
+      setGeneratedImages(newGeneratedImages);
+      setStep('display_photos');
+
+    } catch (err) {
+      console.error(err);
+      setError(err instanceof Error ? err.message : "An unknown error occurred while generating 3D photos.");
+      setStep('review_plans');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [sketchFile, floorPlanFile, additionalPrompt]);
+
+
+  const renderContent = () => {
+    if (isLoading) {
+      return (
+        <div className="text-center mt-12">
+          <Spinner />
+          <p className="mt-4 text-gray-300 text-lg">
+            {step === 'generating_plans' && 'AI is drafting your floor plans...'}
+            {step === 'generating_photos' && 'AI is building your 3D house... This may take a moment.'}
+          </p>
+        </div>
+      );
+    }
+
+    if (error) {
+      return (
+         <div className="max-w-4xl mx-auto bg-red-900/50 border border-red-700 text-red-300 px-4 py-3 rounded-lg text-center mt-8" role="alert">
+           <strong className="font-bold">Error: </strong>
+           <span className="block sm:inline">{error}</span>
+         </div>
+      );
+    }
+
+    switch(step) {
+      case 'review_plans':
+        return (
+          <div className="mt-12">
+            {floorPlanImage && <ImageGrid title="Review Generated Floor Plan" images={[floorPlanImage]} />}
+            
+            <div className="max-w-4xl mx-auto my-8 bg-gray-800/50 backdrop-blur-sm rounded-xl p-6 shadow-2xl shadow-indigo-500/10 border border-gray-700">
+              <label htmlFor="amendment" className="block text-sm font-medium text-gray-300 mb-2">
+                Need changes? Describe what you'd like to amend:
+              </label>
+              <textarea
+                id="amendment"
+                name="amendment"
+                rows={3}
+                className="w-full bg-gray-900/50 border border-gray-600 rounded-lg p-3 text-white placeholder-gray-500 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors"
+                placeholder="e.g., 'Make the kitchen larger by 10%', 'Add a window to the north wall of the master bedroom', 'add description to n.15 = deck'"
+                value={floorPlanAmendment}
+                onChange={(e) => setFloorPlanAmendment(e.target.value)}
+                aria-label="Floor plan amendment instructions"
+              />
+              <div className="mt-4 text-right">
+                 <button 
+                    onClick={handleUpdateFloorPlan}
+                    disabled={!floorPlanAmendment.trim()}
+                    className="px-6 py-2 bg-purple-600 text-white font-bold rounded-lg hover:bg-purple-500 disabled:bg-gray-500 disabled:cursor-not-allowed transition-colors"
+                 >
+                    Update Floor Plan
+                 </button>
+              </div>
+            </div>
+
+            <div className="mt-8 flex flex-col md:flex-row justify-center gap-4">
+              <button onClick={handleReset} className="px-8 py-3 bg-gray-600 text-white font-bold rounded-lg hover:bg-gray-500 transition-colors">
+                Start Over
+              </button>
+              <button onClick={handleGenerate3DPhotos} className="px-8 py-3 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-500 transition-all duration-300 transform hover:scale-105">
+                Confirm & Generate 3D Photos
+              </button>
+            </div>
+          </div>
+        );
+      case 'display_photos':
+        return (
+           <div className="mt-12">
+            {generatedImages.length > 0 && <ImageGrid title="Final 3D Renders" images={generatedImages} />}
+            <div className="mt-8 text-center">
+              <button onClick={handleReset} className="px-8 py-3 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-500 transition-colors">
+                Create Another House
+              </button>
+            </div>
+          </div>
+        );
+      case 'upload':
+      default:
+        if (!sketchFile) {
+          return (
+             <div className="text-center text-gray-500 mt-16">
+               <p>Upload a sketch to get started!</p>
+             </div>
+          );
+        }
+        return null;
+    }
+  }
+
+
+  return (
+    <div className="min-h-screen bg-gray-900 text-white font-sans">
+      <main className="container mx-auto px-4 py-8 md:py-12">
+        <header className="text-center mb-10">
+          <h1 className="text-4xl md:text-5xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-indigo-600">
+            AI House Architect
+          </h1>
+          <p className="mt-3 text-lg text-gray-300 max-w-2xl mx-auto">
+            Transform your 2D building sketches into photorealistic 3D renders in two simple steps.
+          </p>
+        </header>
+
+        {(step === 'upload' || step === 'review_plans') && (
+        <div className="max-w-4xl mx-auto">
+          <div className="bg-gray-800/50 backdrop-blur-sm rounded-xl p-6 shadow-2xl shadow-indigo-500/10 border border-gray-700">
+            <FileUpload onFileSelect={handleFileSelect} sketchPreview={sketchPreview} />
+            
+            <div className="mt-6">
+              <label htmlFor="details" className="block text-sm font-medium text-gray-300 mb-2">
+                Describe your project (e.g., materials, style, environment):
+              </label>
+              <textarea
+                id="details"
+                name="details"
+                rows={3}
+                className="w-full bg-gray-900/50 border border-gray-600 rounded-lg p-3 text-white placeholder-gray-500 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors"
+                placeholder="e.g., 'A modern house with cedar siding, large glass windows, and a flat roof, set in a forest environment.'"
+                value={additionalPrompt}
+                onChange={(e) => setAdditionalPrompt(e.target.value)}
+                aria-label="Additional details for the house generation"
+                disabled={step !== 'upload'}
+              />
+            </div>
+            {step === 'upload' && (
+              <div className="mt-6 text-center">
+                <button
+                  onClick={handleGenerateFloorPlans}
+                  disabled={isLoading || !sketchFile}
+                  className="w-full md:w-auto px-8 py-3 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-500 disabled:bg-gray-500 disabled:cursor-not-allowed transition-all duration-300 transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-gray-900 focus:ring-indigo-500"
+                >
+                  {isLoading ? 'Generating...' : 'Generate Floor Plan'}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+        )}
+
+        {renderContent()}
+
+      </main>
+    </div>
+  );
+};
+
+export default App;
