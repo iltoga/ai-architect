@@ -1,4 +1,3 @@
-
 import React from 'react';
 
 const BUILDING_TYPES = [
@@ -24,6 +23,17 @@ const ROOF_TYPES = [
 
 const LIGHT_OPTIONS = ['Day', 'Sunrise', 'Sunset', 'Night'];
 
+const RENDERING_STYLES = [
+  { name: 'Photorealistic Rendering', description: 'Aims to produce images that closely resemble real life, accurately depicting textures, lighting, and shadows.' },
+  { name: 'Non-Photo-Realistic Rendering (NPR)', description: 'Creates images that don\'t aim for photorealism, often mimicking hand-drawn styles like sketches or watercolors.' },
+  { name: 'Real-time Rendering', description: 'Processes images and scenes very quickly, allowing for immediate feedback, often used in video games and virtual reality.' },
+  { name: 'Network Rendering', description: 'Distributes the rendering process across multiple computers (a "render farm") to reduce the time it takes to produce a final image.' },
+  { name: 'Cloud Rendering', description: 'Utilizes remote servers to perform the rendering process, offering scalability and accessibility.' },
+  { name: 'AI Styles', description: 'Uses artificial intelligence to apply artistic styles (like cartoons, sketches, or specific artist styles) to 3D renders.' },
+  { name: 'Photo (Photography)', description: 'Creates actual photographs of the real subject or a physical model of it using a camera—i.e., image acquisition rather than computer rendering.' },
+];
+
+
 const baseInputClasses = "w-full bg-gray-900/50 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
 const selectClasses = `${baseInputClasses} px-3 py-2.5 appearance-none`;
 const textInputClasses = `${baseInputClasses} p-3`;
@@ -34,7 +44,7 @@ interface DropdownProps {
   label: string;
   value: string;
   onChange: (e: React.ChangeEvent<HTMLSelectElement>) => void;
-  options: string[];
+  options: (string | {name: string, value: string})[];
   disabled: boolean;
   includeOther?: boolean;
 }
@@ -43,7 +53,11 @@ const Dropdown: React.FC<DropdownProps> = ({ id, label, value, onChange, options
     <label htmlFor={id} className="block text-sm font-medium text-gray-300 mb-2">{label}</label>
     <select id={id} name={id} value={value} onChange={onChange} disabled={disabled} className={selectClasses} aria-label={label}>
       <option value="">{`Select ${label}...`}</option>
-      {options.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+      {options.map(opt => {
+        const val = typeof opt === 'string' ? opt : opt.value;
+        const name = typeof opt === 'string' ? opt : opt.name;
+        return <option key={val} value={val}>{name}</option>
+      })}
       {includeOther && <option value="other">Other...</option>}
     </select>
   </div>
@@ -99,6 +113,7 @@ interface CustomizationOptionsProps {
   otherRoofType: string;
   light: string;
   area: string;
+  renderingStyle: string;
   setBuildingType: (value: string) => void;
   setOtherBuildingType: (value: string) => void;
   setBuildingStyle: (value: string) => void;
@@ -107,6 +122,7 @@ interface CustomizationOptionsProps {
   setOtherRoofType: (value: string) => void;
   setLight: (value: string) => void;
   setArea: (value: string) => void;
+  setRenderingStyle: (value: string) => void;
   disabled: boolean;
 }
 
@@ -116,8 +132,11 @@ const CustomizationOptions: React.FC<CustomizationOptionsProps> = ({
   roofType, setRoofType, otherRoofType, setOtherRoofType,
   light, setLight,
   area, setArea,
+  renderingStyle, setRenderingStyle,
   disabled
 }) => {
+  const selectedRenderingStyle = RENDERING_STYLES.find(style => style.name === renderingStyle);
+
   return (
     <div className="border-t border-gray-700 mt-6 pt-6">
        <h3 className="text-lg font-semibold text-gray-200 mb-4">Fine-Tune Details (Optional)</h3>
@@ -152,6 +171,23 @@ const CustomizationOptions: React.FC<CustomizationOptionsProps> = ({
 
         <div>
             <Dropdown id="light" label="Lighting" value={light} onChange={e => setLight(e.target.value)} options={LIGHT_OPTIONS} disabled={disabled} includeOther={false} />
+        </div>
+
+        <div className="md:col-span-2">
+            <Dropdown 
+                id="renderingStyle" 
+                label="3D Rendering Style" 
+                value={renderingStyle} 
+                onChange={e => setRenderingStyle(e.target.value)} 
+                options={RENDERING_STYLES.map(s => ({name: s.name, value: s.name}))}
+                disabled={disabled} 
+                includeOther={false} 
+            />
+             {selectedRenderingStyle && (
+                <p className="mt-2 text-xs text-gray-400 px-1">
+                    {selectedRenderingStyle.description}
+                </p>
+            )}
         </div>
 
         <div className="md:col-span-2">

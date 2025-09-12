@@ -21,15 +21,17 @@ const App: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<AppStep>('upload');
 
-  // New state for customization options
+  // Customization options state
   const [buildingType, setBuildingType] = useState<string>('');
   const [otherBuildingType, setOtherBuildingType] = useState<string>('');
   const [buildingStyle, setBuildingStyle] = useState<string>('');
   const [otherBuildingStyle, setOtherBuildingStyle] = useState<string>('');
   const [roofType, setRoofType] = useState<string>('');
   const [otherRoofType, setOtherRoofType] = useState<string>('');
-  const [light, setLight] = useState<string>('day');
+  const [light, setLight] = useState<string>('Day');
   const [area, setArea] = useState<string>('');
+  const [renderingStyle, setRenderingStyle] = useState<string>('Photorealistic Rendering');
+
 
   const detailedPrompt = useMemo(() => {
     const parts = [];
@@ -44,7 +46,7 @@ const App: React.FC = () => {
     }
     if (light) {
         let lightDesc = `Lighting: ${light}.`;
-        if (light === 'night') {
+        if (light.toLowerCase() === 'night') {
             lightDesc += ' The house and garden should be realistically illuminated from internal and external light sources.';
         }
         parts.push(lightDesc);
@@ -52,8 +54,11 @@ const App: React.FC = () => {
     if (area) {
         parts.push(`Location/Environment: The house is located in/at ${area}. The surroundings should be photorealistic and contextually appropriate for this location (e.g., foliage, terrain, climate, neighboring styles).`);
     }
+    if (renderingStyle) {
+        parts.push(`Rendering Style: ${renderingStyle}.`);
+    }
     return parts.join(' ');
-  }, [buildingType, otherBuildingType, buildingStyle, otherBuildingStyle, roofType, otherRoofType, light, area]);
+  }, [buildingType, otherBuildingType, buildingStyle, otherBuildingStyle, roofType, otherRoofType, light, area, renderingStyle]);
 
 
   const fileToBase64 = (file: File): Promise<string> => {
@@ -90,7 +95,7 @@ const App: React.FC = () => {
     setError(null);
     setIsLoading(false);
     setStep('upload');
-    // Reset new fields
+    // Reset fields
     setAdditionalPrompt('');
     setBuildingType('');
     setOtherBuildingType('');
@@ -98,8 +103,9 @@ const App: React.FC = () => {
     setOtherBuildingStyle('');
     setRoofType('');
     setOtherRoofType('');
-    setLight('day');
+    setLight('Day');
     setArea('');
+    setRenderingStyle('Photorealistic Rendering');
   }
 
   const handleFileSelect = (file: File | null) => {
@@ -350,6 +356,8 @@ const App: React.FC = () => {
               setLight={setLight}
               area={area}
               setArea={setArea}
+              renderingStyle={renderingStyle}
+              setRenderingStyle={setRenderingStyle}
               disabled={step !== 'upload'}
             />
 
