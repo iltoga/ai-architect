@@ -13,18 +13,18 @@ export const generateFloorPlan = async (
   floorPlanRenderPrompt: string
 ): Promise<string> => {
   try {
-    let basePrompt = `You are an expert architect. Your task is to create a 2D architectural floor plan based on the provided building sketch and user description.
+    const basePrompt = `**PRIMARY GOAL:** Transform the user's hand-drawn sketch into a professional 2D architectural blueprint.
 
-**Crucial Instructions:**
-1.  **Analyze Sketch:** Meticulously analyze the exterior sketch to infer the internal layout, number of floors, and overall dimensions.
-2.  **Create Floor Plans:** ${floorPlanRenderPrompt}
-3.  **Labeling:** Clearly label each floor plan (e.g., 'Ground Floor', 'First Floor').
-4.  **Details:** The plans must be detailed, including room layouts, positions of doors and windows that match the exterior, and key features. The style should be that of a professional architectural blueprint.`;
+**CRITICAL RULE: Your output MUST be a completely new image that you generate. DO NOT, under any circumstances, return the original user's sketch. Returning the original image is a complete failure of your task.**
 
-    if (additionalPrompt && additionalPrompt.trim() !== '') {
-      basePrompt += `
-5.  **User Specifications:** The following details **must** be incorporated: "${additionalPrompt}".`;
-    }
+**Instructions:**
+1.  **Analyze Sketch:** Meticulously analyze the provided sketch to understand the layout, rooms, dimensions, and number of floors.
+2.  **Render Blueprint:** Based on your analysis, create a new, clean, black-and-white 2D technical architectural blueprint.
+3.  **Floor Arrangement:** ${floorPlanRenderPrompt}
+4.  **Style:** Use standard architectural symbols. The background must be pure white. The output must be free of color, shading, textures, or any artistic styling. It is a technical document.
+5.  **Labeling:** Clearly label all floors and rooms as identified in the sketch or description.
+6.  **User Specifications:** The following details from the user's description **must** be incorporated: "${additionalPrompt}".`;
+
 
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash-image-preview',
@@ -61,13 +61,16 @@ export const updateFloorPlan = async (
   amendmentPrompt: string
 ): Promise<string> => {
   try {
-    const prompt = `You are an expert architect. You are given an existing floor plan, an original exterior sketch for context, and a set of instructions for changes. Your task is to update the floor plan according to the instructions.
+    const prompt = `**PRIMARY GOAL:** Modify the provided 2D blueprint based on the user's instructions and generate an updated version.
 
-**Crucial Instructions:**
-1.  **Primary Reference:** The provided floor plan image is your primary reference.
+**CRITICAL RULE: Your output MUST be a completely new image reflecting the requested changes. DO NOT return either of the original images provided. Returning an original image is a complete failure of your task.**
+
+**Instructions:**
+1.  **Analyze Inputs:** You are given an original sketch for context, an existing blueprint, and a text prompt with amendment instructions.
 2.  **Apply Changes:** Meticulously apply the changes described in the user's amendment: "${amendmentPrompt}".
-3.  **Preserve Structure:** You **must** keep the rest of the floor plan identical. **Only apply the requested changes.** Do not alter, add, or remove any other elements.
-4.  **Output:** Your output must be a single, complete, updated floor plan image in the same professional architectural style as the original.`;
+3.  **Preserve Structure:** Only apply the requested changes. The rest of the blueprint must remain identical.
+4.  **Generate New Image:** Create and output a single, updated floor plan image.
+5.  **Style:** The new image MUST maintain the same black-and-white technical blueprint style. It must be free of color, shading, or textures.`;
 
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash-image-preview',
@@ -107,17 +110,20 @@ export const generate3DPhoto = async (
   additionalPrompt: string
 ): Promise<string> => {
   try {
-    let basePrompt = `Your task is to act as an expert architect and CGI artist. You will be given an exterior sketch, a corresponding set of floor plans, and user specifications. Your goal is to combine these to create a single, photorealistic photograph of the finished house.
+    const prompt = `**PRIMARY GOAL:** Create ONE single photorealistic 3D exterior photo of a house.
 
-**Crucial Instructions:**
-1.  **Synthesize Inputs:** Use the exterior sketch for the house's overall shape, style, roof design, and aesthetic. Use the floor plans to inform the exact placement of windows, doors, and the building's underlying structure.
-2.  **Strict Adherence:** The generated image **must** be a direct, photorealistic extrapolation of the provided designs. **Do not alter, add, or remove any architectural elements** from the sketch or floor plans. The final image must depict **exactly** the building specified.
-3.  **Realism & Viewpoint:** Render the house with realistic lighting, textures, and materials, from a ${angle.toLowerCase()}.`;
+**IMAGE ROLES (MANDATORY):**
+*   **IMAGE 1 (User's Sketch):** This is your ONLY source for visual style, aesthetics, materials, and color. The final photo MUST look like the house in this sketch was built in real life.
+*   **IMAGE 2 (Blueprint):** This is a TECHNICAL document for REFERENCE ONLY. Use it for dimensions, layout, and window/door placement. Its visual style is irrelevant and MUST be ignored.
 
-    if (additionalPrompt && additionalPrompt.trim() !== '') {
-      basePrompt += `
-4.  **User Specifications:** The following details **must** be incorporated into the final image: "${additionalPrompt}".`;
-    }
+**ABSOLUTE COMMAND: DO NOT output a 2D drawing, a floor plan, or a blueprint. Your output MUST be a photorealistic 3D render of the house's exterior.** Any other output is a failure.
+
+**TASK:**
+1.  Look at the user's sketch (Image 1) to understand the desired look and feel.
+2.  Look at the blueprint (Image 2) to understand the technical layout.
+3.  Synthesize this information to build the house.
+4.  Render a single photorealistic 3D photo of the completed house from the following angle: **${angle}**.
+5.  Incorporate these user requirements: **${additionalPrompt}**`;
 
     const response = await ai.models.generateContent({
       model: 'gemini-2.5-flash-image-preview',
@@ -125,7 +131,7 @@ export const generate3DPhoto = async (
         parts: [
           { inlineData: { data: sketchBase64, mimeType: sketchMimeType } },
           { inlineData: { data: floorPlanBase64, mimeType: floorPlanMimeType } },
-          { text: basePrompt },
+          { text: prompt },
         ],
       },
       config: {

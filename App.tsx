@@ -133,6 +133,23 @@ const App: React.FC = () => {
     setFloorPlanSpecificFloor('');
   }
 
+  const handleUndoGeneration = () => {
+    setError(null);
+    setIsLoading(false);
+    // This function now acts as a "step back" command.
+    if (step === 'display_photos') {
+      // From photo display, go back to floor plan review.
+      setGeneratedImages([]);
+      setStep('review_plans');
+    } else if (step === 'review_plans') {
+      // From floor plan review, go back to the initial upload screen.
+      setFloorPlanImage(null);
+      setFloorPlanFile(null);
+      setStep('upload');
+    }
+  };
+
+
   const handleFileSelect = (file: File | null) => {
     if (file) {
       handleReset();
@@ -212,6 +229,7 @@ const App: React.FC = () => {
 
     setIsLoading(true);
     setError(null);
+    setGeneratedImages([]); // Clear previous images before generating new ones
     setStep('generating_photos');
 
     try {
@@ -236,25 +254,31 @@ const App: React.FC = () => {
     } catch (err) {
       console.error(err);
       setError(err instanceof Error ? err.message : "An unknown error occurred while generating 3D photos.");
-      setStep('review_plans');
+      // Revert to a stable state based on where the error occurred
+      if (generatedImages.length > 0) {
+        setStep('display_photos');
+      } else {
+        setStep('review_plans');
+      }
     } finally {
       setIsLoading(false);
     }
-  }, [sketchFile, floorPlanFile, additionalPrompt, detailedPrompt]);
-
+  }, [sketchFile, floorPlanFile, additionalPrompt, detailedPrompt, generatedImages.length]);
+  
+  const isFormDisabled = isLoading || step === 'review_plans';
 
   const renderContent = () => {
-    if (isLoading) {
-      return (
-        <div className="text-center mt-12">
-          <Spinner />
-          <p className="mt-4 text-gray-300 text-lg">
-            {step === 'generating_plans' && 'AI is drafting your floor plans...'}
-            {step === 'generating_photos' && 'AI is building your 3D house... This may take a moment.'}
-          </p>
-        </div>
-      );
+    if (isLoading && step !== 'generating_photos') {
+       return (
+         <div className="text-center mt-12">
+           <Spinner />
+           <p className="mt-4 text-gray-300 text-lg">
+             {step === 'generating_plans' && 'AI is drafting your floor plans...'}
+           </p>
+         </div>
+       );
     }
+
 
     if (error) {
       return (
@@ -300,6 +324,9 @@ const App: React.FC = () => {
               <button onClick={handleReset} className="px-8 py-3 bg-gray-600 text-white font-bold rounded-lg hover:bg-gray-500 transition-colors">
                 Start Over
               </button>
+              <button onClick={handleUndoGeneration} className="px-8 py-3 bg-yellow-600 text-white font-bold rounded-lg hover:bg-yellow-500 transition-colors">
+                Edit Sketch & Settings
+              </button>
               <button onClick={handleGenerate3DPhotos} className="px-8 py-3 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-500 transition-all duration-300 transform hover:scale-105">
                 Confirm & Generate 3D Photos
               </button>
@@ -309,17 +336,18 @@ const App: React.FC = () => {
       case 'display_photos':
         return (
            <div className="mt-12">
-            {generatedImages.length > 0 && <ImageGrid title="Final 3D Renders" images={generatedImages} />}
-            <div className="mt-8 text-center">
-              <button onClick={handleReset} className="px-8 py-3 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-500 transition-colors">
-                Create Another House
-              </button>
-            </div>
+            <ImageGrid title="Final 3D Renders" images={generatedImages} />
+            {isLoading && (
+              <div className="text-center mt-12">
+                <Spinner />
+                <p className="mt-4 text-gray-300 text-lg">AI is rebuilding your 3D house with the new changes...</p>
+              </div>
+            )}
           </div>
         );
       case 'upload':
       default:
-        if (!sketchFile && inputMode === 'upload') {
+        if (!sketchFile && inputMode === 'upload' && !isLoading) {
           return (
              <div className="text-center text-gray-500 mt-16">
                <p>Upload or capture a sketch to get started!</p>
@@ -343,31 +371,40 @@ const App: React.FC = () => {
           </p>
         </header>
 
-        {(step === 'upload' || step === 'review_plans') && (
+        {(step === 'upload' || step === 'review_plans' || step === 'display_photos') && (
         <div className="max-w-4xl mx-auto">
           <div className="bg-gray-800/50 backdrop-blur-sm rounded-xl p-6 shadow-2xl shadow-indigo-500/10 border border-gray-700">
             
-            <div className="flex justify-center mb-4 border-b border-gray-700">
-                <button
-                    onClick={() => setInputMode('upload')}
-                    className={`px-4 py-2 text-sm font-medium transition-colors ${inputMode === 'upload' ? 'text-indigo-400 border-b-2 border-indigo-400' : 'text-gray-400 hover:text-white'}`}
-                    disabled={step !== 'upload'}
-                >
-                    Upload File
-                </button>
-                <button
-                    onClick={() => setInputMode('camera')}
-                    className={`px-4 py-2 text-sm font-medium transition-colors ${inputMode === 'camera' ? 'text-indigo-400 border-b-2 border-indigo-400' : 'text-gray-400 hover:text-white'}`}
-                    disabled={step !== 'upload'}
-                >
-                    Use Camera
-                </button>
-            </div>
+            {step === 'upload' ? (
+                <>
+                <div className="flex justify-center mb-4 border-b border-gray-700">
+                    <button
+                        onClick={() => setInputMode('upload')}
+                        className={`px-4 py-2 text-sm font-medium transition-colors ${inputMode === 'upload' ? 'text-indigo-400 border-b-2 border-indigo-400' : 'text-gray-400 hover:text-white'}`}
+                    >
+                        Upload File
+                    </button>
+                    <button
+                        onClick={() => setInputMode('camera')}
+                        className={`px-4 py-2 text-sm font-medium transition-colors ${inputMode === 'camera' ? 'text-indigo-400 border-b-2 border-indigo-400' : 'text-gray-400 hover:text-white'}`}
+                    >
+                        Use Camera
+                    </button>
+                </div>
 
-            {inputMode === 'upload' ? (
-              <FileUpload onFileSelect={handleFileSelect} sketchPreview={sketchPreview} />
+                {inputMode === 'upload' ? (
+                <FileUpload onFileSelect={handleFileSelect} sketchPreview={sketchPreview} />
+                ) : (
+                <CameraCapture onFileSelect={handleFileSelect} onClose={() => setInputMode('upload')} />
+                )}
+              </>
             ) : (
-              <CameraCapture onFileSelect={handleFileSelect} onClose={() => setInputMode('upload')} />
+                sketchPreview && (
+                    <div className="mb-4">
+                        <h3 className="text-sm font-medium text-gray-300 mb-2 text-center">Original Sketch</h3>
+                        <img src={sketchPreview} alt="Original sketch" className="rounded-lg object-contain max-h-64 mx-auto bg-gray-900/50 p-2 border border-gray-600" />
+                    </div>
+                )
             )}
             
             <div className="mt-6">
@@ -383,7 +420,7 @@ const App: React.FC = () => {
                 value={additionalPrompt}
                 onChange={(e) => setAdditionalPrompt(e.target.value)}
                 aria-label="Additional details for the house generation"
-                disabled={step !== 'upload'}
+                disabled={isFormDisabled}
               />
             </div>
             
@@ -412,7 +449,7 @@ const App: React.FC = () => {
               setFloorPlanRenderStyle={setFloorPlanRenderStyle}
               floorPlanSpecificFloor={floorPlanSpecificFloor}
               setFloorPlanSpecificFloor={setFloorPlanSpecificFloor}
-              disabled={step !== 'upload'}
+              disabled={isFormDisabled}
             />
 
             {step === 'upload' && (
@@ -426,6 +463,19 @@ const App: React.FC = () => {
                 </button>
               </div>
             )}
+             {step === 'display_photos' && (
+               <div className="mt-8 flex flex-col md:flex-row justify-center gap-4">
+                  <button onClick={handleUndoGeneration} disabled={isLoading} className="px-8 py-3 bg-yellow-600 text-white font-bold rounded-lg hover:bg-yellow-500 disabled:bg-gray-500 transition-colors">
+                    Review/Amend Floor Plan
+                  </button>
+                  <button onClick={handleReset} disabled={isLoading} className="px-8 py-3 bg-gray-600 text-white font-bold rounded-lg hover:bg-gray-500 disabled:bg-gray-500 transition-colors">
+                    Create Another House
+                  </button>
+                  <button onClick={handleGenerate3DPhotos} disabled={isLoading} className="px-8 py-3 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-500 disabled:bg-gray-500 transition-all duration-300 transform hover:scale-105">
+                    Update 3D Renders
+                  </button>
+                </div>
+             )}
           </div>
         </div>
         )}
