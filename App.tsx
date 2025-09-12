@@ -1,10 +1,11 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { GeneratedImage, AppStep } from './types';
 import { VIEW_ANGLES } from './constants';
 import { generateFloorPlan, updateFloorPlan, generate3DPhoto } from './services/geminiService';
 import FileUpload from './components/FileUpload';
 import ImageGrid from './components/ImageGrid';
 import Spinner from './components/Spinner';
+import CustomizationOptions from './components/CustomizationOptions';
 
 const App: React.FC = () => {
   const [sketchFile, setSketchFile] = useState<File | null>(null);
@@ -19,6 +20,41 @@ const App: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<AppStep>('upload');
+
+  // New state for customization options
+  const [buildingType, setBuildingType] = useState<string>('');
+  const [otherBuildingType, setOtherBuildingType] = useState<string>('');
+  const [buildingStyle, setBuildingStyle] = useState<string>('');
+  const [otherBuildingStyle, setOtherBuildingStyle] = useState<string>('');
+  const [roofType, setRoofType] = useState<string>('');
+  const [otherRoofType, setOtherRoofType] = useState<string>('');
+  const [light, setLight] = useState<string>('day');
+  const [area, setArea] = useState<string>('');
+
+  const detailedPrompt = useMemo(() => {
+    const parts = [];
+    if (buildingType) {
+        parts.push(`Building Type: ${buildingType === 'other' ? otherBuildingType : buildingType}.`);
+    }
+    if (buildingStyle) {
+        parts.push(`Architectural Style: ${buildingStyle === 'other' ? otherBuildingStyle : buildingStyle}.`);
+    }
+    if (roofType) {
+        parts.push(`Roof Type: ${roofType === 'other' ? otherRoofType : roofType}.`);
+    }
+    if (light) {
+        let lightDesc = `Lighting: ${light}.`;
+        if (light === 'night') {
+            lightDesc += ' The house and garden should be realistically illuminated from internal and external light sources.';
+        }
+        parts.push(lightDesc);
+    }
+    if (area) {
+        parts.push(`Location/Environment: The house is located in/at ${area}. The surroundings should be photorealistic and contextually appropriate for this location (e.g., foliage, terrain, climate, neighboring styles).`);
+    }
+    return parts.join(' ');
+  }, [buildingType, otherBuildingType, buildingStyle, otherBuildingStyle, roofType, otherRoofType, light, area]);
+
 
   const fileToBase64 = (file: File): Promise<string> => {
     return new Promise((resolve, reject) => {
@@ -54,6 +90,16 @@ const App: React.FC = () => {
     setError(null);
     setIsLoading(false);
     setStep('upload');
+    // Reset new fields
+    setAdditionalPrompt('');
+    setBuildingType('');
+    setOtherBuildingType('');
+    setBuildingStyle('');
+    setOtherBuildingStyle('');
+    setRoofType('');
+    setOtherRoofType('');
+    setLight('day');
+    setArea('');
   }
 
   const handleFileSelect = (file: File | null) => {
@@ -80,7 +126,8 @@ const App: React.FC = () => {
 
     try {
       const base64Data = await fileToBase64(sketchFile);
-      const resultUrl = await generateFloorPlan(base64Data, sketchFile.type, additionalPrompt);
+      const fullPrompt = [additionalPrompt, detailedPrompt].filter(Boolean).join(' \n\n');
+      const resultUrl = await generateFloorPlan(base64Data, sketchFile.type, fullPrompt);
       
       setFloorPlanImage({ angle: 'Floor Plan', url: resultUrl });
       setFloorPlanFile(base64UrlToFile(resultUrl, 'floorplan.png'));
@@ -93,7 +140,7 @@ const App: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [sketchFile, additionalPrompt]);
+  }, [sketchFile, additionalPrompt, detailedPrompt]);
   
   const handleUpdateFloorPlan = useCallback(async () => {
     if (!sketchFile || !floorPlanFile || !floorPlanAmendment.trim()) {
@@ -138,9 +185,10 @@ const App: React.FC = () => {
     try {
       const sketchBase64 = await fileToBase64(sketchFile);
       const floorPlanBase64 = await fileToBase64(floorPlanFile);
+      const fullPrompt = [additionalPrompt, detailedPrompt].filter(Boolean).join(' \n\n');
 
       const imagePromises = VIEW_ANGLES.map(angle => 
-        generate3DPhoto(sketchBase64, sketchFile.type, floorPlanBase64, floorPlanFile.type, angle, additionalPrompt)
+        generate3DPhoto(sketchBase64, sketchFile.type, floorPlanBase64, floorPlanFile.type, angle, fullPrompt)
       );
       
       const results = await Promise.all(imagePromises);
@@ -160,7 +208,7 @@ const App: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [sketchFile, floorPlanFile, additionalPrompt]);
+  }, [sketchFile, floorPlanFile, additionalPrompt, detailedPrompt]);
 
 
   const renderContent = () => {
@@ -284,6 +332,27 @@ const App: React.FC = () => {
                 disabled={step !== 'upload'}
               />
             </div>
+            
+            <CustomizationOptions
+              buildingType={buildingType}
+              setBuildingType={setBuildingType}
+              otherBuildingType={otherBuildingType}
+              setOtherBuildingType={setOtherBuildingType}
+              buildingStyle={buildingStyle}
+              setBuildingStyle={setBuildingStyle}
+              otherBuildingStyle={otherBuildingStyle}
+              setOtherBuildingStyle={setOtherBuildingStyle}
+              roofType={roofType}
+              setRoofType={setRoofType}
+              otherRoofType={otherRoofType}
+              setOtherRoofType={setOtherRoofType}
+              light={light}
+              setLight={setLight}
+              area={area}
+              setArea={setArea}
+              disabled={step !== 'upload'}
+            />
+
             {step === 'upload' && (
               <div className="mt-6 text-center">
                 <button

@@ -1,0 +1,174 @@
+
+import React from 'react';
+
+const BUILDING_TYPES = [
+  'Villa', 'Residential Building', 'Commercial Building', 'Industrial Building',
+  'Public Building', 'Educational Building', 'Institutional Building', 
+  'Assembly Building', 'Storage/Warehouse Building'
+];
+
+const BUILDING_STYLES = [
+  'Modern', 'Minimalist', 'Contemporary', 'Art Deco', 'Beaux Arts', 'Cape Cod', 
+  'Colonial Revival', 'Craftsman', 'Deconstructivism', 'Federal', 'Georgian', 
+  'Gothic Revival', 'Greek Revival', 'International', 'Italianate', 'Mediterranean', 
+  'Mid-Century Modern', 'Neoclassical', 'Parkitecture (Rustic)', 'Postmodern', 
+  'Prairie School', 'Queen Anne', 'Renaissance Revival', 'Romanesque Revival', 
+  'Second Empire', 'Tudor', 'Victorian'
+];
+
+const ROOF_TYPES = [
+  'Gable', 'Hip', 'Flat', 'Shed', 'Mansard', 'Gambrel', 'Butterfly', 'Dome', 'Saltbox', 
+  'Dutch Gable', 'Jerkinhead', 'Pyramid', 'Bonnet', 'Skillion', 'Curved', 'Saw-tooth', 
+  'Intersecting', 'M-Shaped', 'Alan-alan (Bali)', 'Curved Bamboo', 'Traditional Balinese'
+];
+
+const LIGHT_OPTIONS = ['Day', 'Sunrise', 'Sunset', 'Night'];
+
+const baseInputClasses = "w-full bg-gray-900/50 border border-gray-600 rounded-lg text-white placeholder-gray-500 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
+const selectClasses = `${baseInputClasses} px-3 py-2.5 appearance-none`;
+const textInputClasses = `${baseInputClasses} p-3`;
+
+
+interface DropdownProps {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (e: React.ChangeEvent<HTMLSelectElement>) => void;
+  options: string[];
+  disabled: boolean;
+  includeOther?: boolean;
+}
+const Dropdown: React.FC<DropdownProps> = ({ id, label, value, onChange, options, disabled, includeOther = true }) => (
+  <div>
+    <label htmlFor={id} className="block text-sm font-medium text-gray-300 mb-2">{label}</label>
+    <select id={id} name={id} value={value} onChange={onChange} disabled={disabled} className={selectClasses} aria-label={label}>
+      <option value="">{`Select ${label}...`}</option>
+      {options.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+      {includeOther && <option value="other">Other...</option>}
+    </select>
+  </div>
+);
+
+interface TextboxProps {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (e: React.ChangeEvent<HTMLInputElement> | React.ChangeEvent<HTMLTextAreaElement>) => void;
+  placeholder: string;
+  disabled: boolean;
+  isTextArea?: boolean;
+}
+const Textbox: React.FC<TextboxProps> = ({ id, label, value, onChange, placeholder, disabled, isTextArea=false }) => (
+  <div>
+    <label htmlFor={id} className="block text-sm font-medium text-gray-300 mb-2">{label}</label>
+    {isTextArea ? (
+      <textarea 
+        id={id} 
+        name={id} 
+        value={value} 
+        onChange={onChange} 
+        placeholder={placeholder} 
+        disabled={disabled} 
+        className={textInputClasses}
+        rows={2}
+        aria-label={label}
+      />
+    ) : (
+      <input 
+        type="text" 
+        id={id} 
+        name={id} 
+        value={value} 
+        onChange={onChange} 
+        placeholder={placeholder} 
+        disabled={disabled} 
+        className={textInputClasses} 
+        aria-label={label}
+      />
+    )}
+  </div>
+);
+
+
+interface CustomizationOptionsProps {
+  buildingType: string;
+  otherBuildingType: string;
+  buildingStyle: string;
+  otherBuildingStyle: string;
+  roofType: string;
+  otherRoofType: string;
+  light: string;
+  area: string;
+  setBuildingType: (value: string) => void;
+  setOtherBuildingType: (value: string) => void;
+  setBuildingStyle: (value: string) => void;
+  setOtherBuildingStyle: (value: string) => void;
+  setRoofType: (value: string) => void;
+  setOtherRoofType: (value: string) => void;
+  setLight: (value: string) => void;
+  setArea: (value: string) => void;
+  disabled: boolean;
+}
+
+const CustomizationOptions: React.FC<CustomizationOptionsProps> = ({
+  buildingType, setBuildingType, otherBuildingType, setOtherBuildingType,
+  buildingStyle, setBuildingStyle, otherBuildingStyle, setOtherBuildingStyle,
+  roofType, setRoofType, otherRoofType, setOtherRoofType,
+  light, setLight,
+  area, setArea,
+  disabled
+}) => {
+  return (
+    <div className="border-t border-gray-700 mt-6 pt-6">
+       <h3 className="text-lg font-semibold text-gray-200 mb-4">Fine-Tune Details (Optional)</h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
+        
+        <div>
+            <Dropdown id="buildingType" label="Building Type" value={buildingType} onChange={e => setBuildingType(e.target.value)} options={BUILDING_TYPES} disabled={disabled} />
+            {buildingType === 'other' && (
+            <div className="mt-2">
+                <Textbox id="otherBuildingType" label="Specify Building Type" value={otherBuildingType} onChange={e => setOtherBuildingType(e.target.value)} placeholder="e.g., Log Cabin" disabled={disabled} />
+            </div>
+            )}
+        </div>
+
+        <div>
+            <Dropdown id="buildingStyle" label="Building Style" value={buildingStyle} onChange={e => setBuildingStyle(e.target.value)} options={BUILDING_STYLES} disabled={disabled} />
+            {buildingStyle === 'other' && (
+            <div className="mt-2">
+                <Textbox id="otherBuildingStyle" label="Specify Building Style" value={otherBuildingStyle} onChange={e => setOtherBuildingStyle(e.target.value)} placeholder="e.g., Japanese Zen" disabled={disabled} />
+            </div>
+            )}
+        </div>
+
+        <div>
+            <Dropdown id="roofType" label="Roof Type" value={roofType} onChange={e => setRoofType(e.target.value)} options={ROOF_TYPES} disabled={disabled} />
+            {roofType === 'other' && (
+            <div className="mt-2">
+                <Textbox id="otherRoofType" label="Specify Roof Type" value={otherRoofType} onChange={e => setOtherRoofType(e.target.value)} placeholder="e.g., Green Roof" disabled={disabled} />
+            </div>
+            )}
+        </div>
+
+        <div>
+            <Dropdown id="light" label="Lighting" value={light} onChange={e => setLight(e.target.value)} options={LIGHT_OPTIONS} disabled={disabled} includeOther={false} />
+        </div>
+
+        <div className="md:col-span-2">
+            <Textbox 
+                id="area" 
+                label="Area / Environment" 
+                value={area} 
+                onChange={e => setArea(e.target.value)} 
+                placeholder="e.g., 'Swiss Alps during winter', 'a beach in Bali', 'downtown Tokyo'" 
+                disabled={disabled}
+                isTextArea
+            />
+        </div>
+
+        </div>
+    </div>
+  );
+};
+
+export default CustomizationOptions;
