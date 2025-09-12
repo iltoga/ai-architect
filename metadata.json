@@ -1,5 +1,7 @@
 {
   "name": "AI House Architect",
   "description": "An AI-powered photo editing application that transforms building sketches into photorealistic house photos from multiple angles, preserving details and extrapolating 2D plots into 3D visualizations.",
-  "requestFramePermissions": []
+  "requestFramePermissions": [
+    "camera"
+  ]
 }

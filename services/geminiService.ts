@@ -9,14 +9,15 @@ const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
 export const generateFloorPlan = async (
   base64ImageData: string,
   mimeType: string,
-  additionalPrompt: string
+  additionalPrompt: string,
+  floorPlanRenderPrompt: string
 ): Promise<string> => {
   try {
     let basePrompt = `You are an expert architect. Your task is to create a 2D architectural floor plan based on the provided building sketch and user description.
 
 **Crucial Instructions:**
 1.  **Analyze Sketch:** Meticulously analyze the exterior sketch to infer the internal layout, number of floors, and overall dimensions.
-2.  **Create Floor Plans:** Generate a clear, professional 2D floor plan for each floor of the building. Arrange all floor plans neatly into a single image.
+2.  **Create Floor Plans:** ${floorPlanRenderPrompt}
 3.  **Labeling:** Clearly label each floor plan (e.g., 'Ground Floor', 'First Floor').
 4.  **Details:** The plans must be detailed, including room layouts, positions of doors and windows that match the exterior, and key features. The style should be that of a professional architectural blueprint.`;
 

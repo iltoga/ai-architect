@@ -1,11 +1,12 @@
 import React, { useState, useCallback, useMemo } from 'react';
-import { GeneratedImage, AppStep } from './types';
+import { GeneratedImage, AppStep, Material } from './types';
 import { VIEW_ANGLES } from './constants';
 import { generateFloorPlan, updateFloorPlan, generate3DPhoto } from './services/geminiService';
 import FileUpload from './components/FileUpload';
 import ImageGrid from './components/ImageGrid';
 import Spinner from './components/Spinner';
 import CustomizationOptions from './components/CustomizationOptions';
+import CameraCapture from './components/CameraCapture';
 
 const App: React.FC = () => {
   const [sketchFile, setSketchFile] = useState<File | null>(null);
@@ -20,6 +21,7 @@ const App: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<AppStep>('upload');
+  const [inputMode, setInputMode] = useState<'upload' | 'camera'>('upload');
 
   // Customization options state
   const [buildingType, setBuildingType] = useState<string>('');
@@ -31,6 +33,9 @@ const App: React.FC = () => {
   const [light, setLight] = useState<string>('Day');
   const [area, setArea] = useState<string>('');
   const [renderingStyle, setRenderingStyle] = useState<string>('Photorealistic Rendering');
+  const [materials, setMaterials] = useState<Material[]>([]);
+  const [floorPlanRenderStyle, setFloorPlanRenderStyle] = useState<string>('all_floors_in_one');
+  const [floorPlanSpecificFloor, setFloorPlanSpecificFloor] = useState<string>('');
 
 
   const detailedPrompt = useMemo(() => {
@@ -57,8 +62,24 @@ const App: React.FC = () => {
     if (renderingStyle) {
         parts.push(`Rendering Style: ${renderingStyle}.`);
     }
+    if (materials.length > 0) {
+      const materialStrings = materials.map(m => `${m.part}: ${m.material}`);
+      parts.push(`Material Specifications: ${materialStrings.join(', ')}.`);
+    }
     return parts.join(' ');
-  }, [buildingType, otherBuildingType, buildingStyle, otherBuildingStyle, roofType, otherRoofType, light, area, renderingStyle]);
+  }, [buildingType, otherBuildingType, buildingStyle, otherBuildingStyle, roofType, otherRoofType, light, area, renderingStyle, materials]);
+
+  const floorPlanRenderPrompt = useMemo(() => {
+    switch(floorPlanRenderStyle) {
+        case 'section':
+            return 'Render the floor plan as a cross-section of the entire building.';
+        case 'single_floor':
+            return `Render the floor plan for only one floor: ${floorPlanSpecificFloor || 'the ground floor'}.`;
+        case 'all_floors_in_one':
+        default:
+            return 'Arrange all floor plans for all floors neatly into a single image.';
+    }
+  }, [floorPlanRenderStyle, floorPlanSpecificFloor]);
 
 
   const fileToBase64 = (file: File): Promise<string> => {
@@ -95,6 +116,7 @@ const App: React.FC = () => {
     setError(null);
     setIsLoading(false);
     setStep('upload');
+    setInputMode('upload');
     // Reset fields
     setAdditionalPrompt('');
     setBuildingType('');
@@ -106,6 +128,9 @@ const App: React.FC = () => {
     setLight('Day');
     setArea('');
     setRenderingStyle('Photorealistic Rendering');
+    setMaterials([]);
+    setFloorPlanRenderStyle('all_floors_in_one');
+    setFloorPlanSpecificFloor('');
   }
 
   const handleFileSelect = (file: File | null) => {
@@ -117,12 +142,13 @@ const App: React.FC = () => {
         setSketchPreview(reader.result as string);
       };
       reader.readAsDataURL(file);
+      setInputMode('upload');
     }
   };
   
   const handleGenerateFloorPlans = useCallback(async () => {
     if (!sketchFile) {
-      setError("Please upload a sketch first.");
+      setError("Please upload or capture a sketch first.");
       return;
     }
 
@@ -133,7 +159,7 @@ const App: React.FC = () => {
     try {
       const base64Data = await fileToBase64(sketchFile);
       const fullPrompt = [additionalPrompt, detailedPrompt].filter(Boolean).join(' \n\n');
-      const resultUrl = await generateFloorPlan(base64Data, sketchFile.type, fullPrompt);
+      const resultUrl = await generateFloorPlan(base64Data, sketchFile.type, fullPrompt, floorPlanRenderPrompt);
       
       setFloorPlanImage({ angle: 'Floor Plan', url: resultUrl });
       setFloorPlanFile(base64UrlToFile(resultUrl, 'floorplan.png'));
@@ -146,7 +172,7 @@ const App: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [sketchFile, additionalPrompt, detailedPrompt]);
+  }, [sketchFile, additionalPrompt, detailedPrompt, floorPlanRenderPrompt]);
   
   const handleUpdateFloorPlan = useCallback(async () => {
     if (!sketchFile || !floorPlanFile || !floorPlanAmendment.trim()) {
@@ -293,10 +319,10 @@ const App: React.FC = () => {
         );
       case 'upload':
       default:
-        if (!sketchFile) {
+        if (!sketchFile && inputMode === 'upload') {
           return (
              <div className="text-center text-gray-500 mt-16">
-               <p>Upload a sketch to get started!</p>
+               <p>Upload or capture a sketch to get started!</p>
              </div>
           );
         }
@@ -320,7 +346,29 @@ const App: React.FC = () => {
         {(step === 'upload' || step === 'review_plans') && (
         <div className="max-w-4xl mx-auto">
           <div className="bg-gray-800/50 backdrop-blur-sm rounded-xl p-6 shadow-2xl shadow-indigo-500/10 border border-gray-700">
-            <FileUpload onFileSelect={handleFileSelect} sketchPreview={sketchPreview} />
+            
+            <div className="flex justify-center mb-4 border-b border-gray-700">
+                <button
+                    onClick={() => setInputMode('upload')}
+                    className={`px-4 py-2 text-sm font-medium transition-colors ${inputMode === 'upload' ? 'text-indigo-400 border-b-2 border-indigo-400' : 'text-gray-400 hover:text-white'}`}
+                    disabled={step !== 'upload'}
+                >
+                    Upload File
+                </button>
+                <button
+                    onClick={() => setInputMode('camera')}
+                    className={`px-4 py-2 text-sm font-medium transition-colors ${inputMode === 'camera' ? 'text-indigo-400 border-b-2 border-indigo-400' : 'text-gray-400 hover:text-white'}`}
+                    disabled={step !== 'upload'}
+                >
+                    Use Camera
+                </button>
+            </div>
+
+            {inputMode === 'upload' ? (
+              <FileUpload onFileSelect={handleFileSelect} sketchPreview={sketchPreview} />
+            ) : (
+              <CameraCapture onFileSelect={handleFileSelect} onClose={() => setInputMode('upload')} />
+            )}
             
             <div className="mt-6">
               <label htmlFor="details" className="block text-sm font-medium text-gray-300 mb-2">
@@ -358,6 +406,12 @@ const App: React.FC = () => {
               setArea={setArea}
               renderingStyle={renderingStyle}
               setRenderingStyle={setRenderingStyle}
+              materials={materials}
+              setMaterials={setMaterials}
+              floorPlanRenderStyle={floorPlanRenderStyle}
+              setFloorPlanRenderStyle={setFloorPlanRenderStyle}
+              floorPlanSpecificFloor={floorPlanSpecificFloor}
+              setFloorPlanSpecificFloor={setFloorPlanSpecificFloor}
               disabled={step !== 'upload'}
             />
 

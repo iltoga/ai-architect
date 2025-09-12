@@ -9,3 +9,9 @@ export type AppStep =
   | 'review_plans'
   | 'generating_photos'
   | 'display_photos';
+
+export interface Material {
+  id: number;
+  part: string;
+  material: string;
+}
